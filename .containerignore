@@ -1,0 +1,7 @@
+# Limit the build context to the files that the Containerfile copies, so that no other
+# local file, e.g. a secret, can end up in the image.
+*
+!postgresql/
+!engine/engine.py
+!defaults.env
+!quadlets/

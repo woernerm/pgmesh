@@ -1,0 +1,74 @@
+"""Tests of client authentication and of the server certificate."""
+
+import subprocess
+
+import psycopg
+import pytest
+
+from tests.system.conftest import PG_DATABASE, PG_PORT
+from tests.system.pod import CONTAINER, DATA_DIR
+
+CERTIFICATE_COPY = "/run/pgmesh/server.crt"
+
+
+def test_shall_publish_postgresql_on_pg_port_only(pod):
+    ports = subprocess.run(
+        ["podman", "port", CONTAINER], capture_output=True, text=True, check=True
+    )
+    assert ports.stdout.splitlines() == [f"5432/tcp -> 0.0.0.0:{PG_PORT}"]
+
+
+def test_shall_refuse_tcp_connections_without_tls(connect):
+    with pytest.raises(psycopg.OperationalError, match="no encryption"):
+        connect("sqlmesh", sslmode="disable")
+
+
+def test_shall_refuse_postgres_over_tcp(connect):
+    with pytest.raises(psycopg.OperationalError, match='rejects .* user "postgres"'):
+        connect("postgres")
+
+
+def test_shall_let_postgres_log_in_over_the_unix_socket(pod):
+    result = pod.psql("SELECT current_user, current_database()")
+    assert result.stdout.strip() == f"postgres|{PG_DATABASE}"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "::1"])
+def test_shall_require_a_password_from_loopback_addresses(pod, host):
+    result = pod.exec(
+        "psql", f"--host={host}", "--username=sqlmesh", "--command=SELECT"
+    )
+    assert "no password supplied" in result.stderr
+
+
+def test_shall_refuse_a_wrong_password(connect):
+    with pytest.raises(
+        psycopg.OperationalError, match="password authentication failed"
+    ):
+        connect("sqlmesh", password="wrong")
+
+
+def test_shall_log_in_sqlmesh_with_the_password_of_its_secret(connect):
+    assert connect("sqlmesh").pgconn.ssl_in_use
+
+
+def test_shall_identify_with_the_domain_certificate_given_after_its_key(connect):
+    # `verify-ca` fails unless the server presents the certificate in `sslrootcert`.
+    connect("sqlmesh", sslmode="verify-ca")
+
+
+def test_shall_support_channel_binding(connect):
+    connect("sqlmesh", sslmode="require", channel_binding="require")
+
+
+def test_certificate_copy_for_clients_shall_hold_the_certificate_only(pod, certificate):
+    certificate_file, _ = certificate
+    assert pod.exec("cat", CERTIFICATE_COPY).stdout == certificate_file.read_text()
+
+
+def test_shall_keep_the_key_off_the_data_volume(pod):
+    result = pod.exec(
+        "grep", "--recursive", "--files-with-matches", "PRIVATE KEY", DATA_DIR
+    )
+    # grep exits with 1 if it finds nothing, and with 2 on an error.
+    assert result.returncode == 1, result.stdout + result.stderr

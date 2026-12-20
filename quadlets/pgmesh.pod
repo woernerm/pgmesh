@@ -1,0 +1,17 @@
+# Quadlet unit for the pod `pgmesh`, which groups the PostgreSQL and SQLMesh engine
+# containers so that they share one network namespace and start and stop together.
+# The pod publishes PostgreSQL's port on the host.
+
+[Unit]
+Description=pgmesh: PostgreSQL and a SQLMesh engine
+
+[Pod]
+PodName=pgmesh
+PublishPort=${PG_PORT}:5432
+
+[Service]
+EnvironmentFile=%h/.config/pgmesh/defaults.env
+EnvironmentFile=-%h/.config/pgmesh/custom.env
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,82 @@
+"""Tests of the PostgreSQL settings, extensions and log."""
+
+import re
+import secrets
+import subprocess
+import time
+
+import pytest
+
+from tests.system.pod import CONTAINER, DATA_DIR, ENGINE
+
+
+def _logs(container: str = CONTAINER) -> str:
+    """Return the stdout and stderr of `container`."""
+    logs = subprocess.run(
+        ["podman", "logs", container], check=False, capture_output=True, text=True
+    )
+    return logs.stdout + logs.stderr
+
+
+def test_database_shall_sort_text_with_the_builtin_locale(pod):
+    result = pod.psql(
+        "SELECT datlocprovider, datlocale FROM pg_database"
+        " WHERE datname = current_database()"
+    )
+    assert result.stdout.strip() == "b|C.UTF-8"
+
+
+def test_shall_preload_the_extensions(pod):
+    result = pod.psql("SHOW shared_preload_libraries")
+    expected = "pg_stat_statements, auto_explain, pg_cron"
+    assert result.stdout.strip() == expected
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("auto_explain.log_min_duration", "5s"),
+        ("auto_explain.log_analyze", "on"),
+        ("auto_explain.log_buffers", "on"),
+        ("auto_explain.log_format", "json"),
+        ("auto_explain.sample_rate", "0.1"),
+        ("pg_stat_statements.track_utility", "off"),
+    ],
+)
+def test_shall_configure_the_extensions(pod, setting, value):
+    assert pod.psql(f"SHOW {setting}").stdout.strip() == value
+
+
+def test_shall_run_the_init_script_beside_custom_env(pod):
+    # `CUSTOM_SQL` in conftest.py sets this value.
+    assert pod.psql("SHOW pg_stat_statements.max").stdout.strip() == "1000"
+
+
+def test_pg_cron_shall_run_scheduled_jobs(pod):
+    pod.psql(
+        "CREATE TABLE cron_runs (ran_at timestamptz);"
+        "SELECT cron.schedule('every second', '1 seconds',"
+        " 'INSERT INTO cron_runs VALUES (now())')"
+    )
+    while pod.psql("SELECT count(*) FROM cron_runs").stdout.strip() == "0":
+        time.sleep(0.5)
+
+
+def test_shall_keep_password_statements_out_of_the_query_statistics(pod, developer):
+    password = secrets.token_hex(16)
+    pod.psql(f"BEGIN; ALTER ROLE {developer} PASSWORD '{password}'; ROLLBACK")
+    assert password not in pod.psql("SELECT query FROM pg_stat_statements").stdout
+
+
+def test_shall_keep_passwords_out_of_the_log_and_the_data_volume(pod, passwords):
+    logs = _logs() + _logs(ENGINE)
+    for role, password in passwords.items():
+        assert password not in logs, role
+        result = pod.exec("grep", "--recursive", "--fixed-strings", password, DATA_DIR)
+        # grep exits with 1 if it finds nothing, and with 2 on an error.
+        assert result.returncode == 1, role
+
+
+def test_shall_log_without_a_timestamp(pod):
+    ready = r"^\[\d+\] LOG:  database system is ready to accept connections$"
+    assert re.search(ready, _logs(), flags=re.MULTILINE)

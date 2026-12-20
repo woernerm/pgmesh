@@ -1,0 +1,12 @@
+[project]
+name = "pgmesh-test-project"
+version = "0.1.0"
+# Differs from the image's Python, so a test can check that uv installs this version.
+requires-python = "==3.12.*"
+dependencies = [
+    "sqlmesh==0.236.4",
+    "psycopg2-binary==2.9.13",
+    "duckdb==1.5.6",
+    "polars==2.2.0",
+    "requests==2.34.2",
+]

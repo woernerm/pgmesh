@@ -1,0 +1,24 @@
+[Unit]
+Description=pgmesh: PostgreSQL
+
+[Container]
+ContainerName=pgmesh-postgresql
+Image=ghcr.io/<org>/pgmesh:0.1.0
+Pod=pgmesh.pod
+Volume=pgmesh.volume:/var/lib/postgresql
+# For the optional init script `custom.sql`.
+Volume=%h/.config/pgmesh:/etc/pgmesh:ro,z
+# All programs of a user share the podman secrets. The prefix prevents name clashes.
+Secret=pgmesh_domain_cert,target=domain_cert
+Secret=pgmesh_sqlmesh_password,target=sqlmesh_password
+# libpq reads `PGDATABASE`, so `psql` in the container connects to this database.
+Environment=PGDATABASE=${PG_DATABASE}
+
+[Service]
+EnvironmentFile=%h/.config/pgmesh/defaults.env
+EnvironmentFile=-%h/.config/pgmesh/custom.env
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

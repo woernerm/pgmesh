@@ -1,0 +1,36 @@
+[Unit]
+Description=pgmesh: SQLMesh engine
+
+[Container]
+ContainerName=pgmesh-engine
+Image=ghcr.io/<org>/pgmesh:0.1.0
+Pod=pgmesh.pod
+Exec=pgmesh-engine
+Volume=pgmesh-models.volume:/models
+# No `z`: it would change the SELinux label of the host file that the link points to.
+Volume=%h/.config/pgmesh/trusted_certs.pem:/etc/pgmesh/trusted_certs.pem:ro
+Secret=pgmesh_sqlmesh_password,target=sqlmesh_password
+Environment=RUN_INTERVAL_S=${RUN_INTERVAL_S}
+# libpq reads these variables. The engine sets `PGPASSWORD` from the secret.
+Environment=PGHOST=localhost PGPORT=5432 PGDATABASE=${PG_DATABASE} PGUSER=sqlmesh
+# `pg_hba.conf` requires TLS. The engine has no copy of the server certificate, so
+# channel binding keeps a relay from obtaining the password.
+Environment=PGSSLMODE=require PGCHANNELBINDING=require
+# `requests`, which SQLMesh and many Python models use, ignores `SSL_CERT_FILE`. So
+# `REQUESTS_CA_BUNDLE` points `requests` to the trusted certificates as well.
+Environment=SSL_CERT_FILE=/etc/pgmesh/trusted_certs.pem
+Environment=REQUESTS_CA_BUNDLE=/etc/pgmesh/trusted_certs.pem
+Environment=HTTP_PROXY=${HTTP_PROXY} HTTPS_PROXY=${HTTPS_PROXY} NO_PROXY=${NO_PROXY}
+# The cache lies in the container's writable layer, so a restart discards it. It also
+# lies in the same file system as the project's copy, so uv can hard-link packages.
+Environment=UV_MANAGED_PYTHON=1 UV_CACHE_DIR=/tmp/uv-cache
+Environment=SQLMESH__DISABLE_ANONYMIZED_ANALYTICS=1
+
+[Service]
+EnvironmentFile=%h/.config/pgmesh/defaults.env
+EnvironmentFile=-%h/.config/pgmesh/custom.env
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

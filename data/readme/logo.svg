@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="224" height="182" viewBox="-6 4 112 91">
+  <title>pgmesh</title>
+  <g fill="none" stroke-width="6.4" stroke-linecap="round">
+    <g id="ears" stroke="#B2D8D3">
+      <path d="M32 46V30A15 15 0 0 0 2 30V48A15 15 0 0 0 32 48"/>
+      <path d="M68 46V30A15 15 0 0 1 98 30V48A15 15 0 0 1 68 48"/>
+    </g>
+    <path id="head" stroke="#5DA9A1" d="M32 46V30A18 18 0 0 1 68 30V46"/>
+    <path id="trunk" stroke="#0F766E" d="M50 48V73A14 14 0 0 0 78 73"/>
+  </g>
+  <g id="eyes" fill="#0F766E">
+    <circle cx="32" cy="47" r="7.5"/>
+    <circle cx="68" cy="47" r="7.5"/>
+  </g>
+</svg>

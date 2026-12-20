@@ -1,0 +1,31 @@
+# The pod runs PostgreSQL and the SQLMesh engine in two containers from this image.
+FROM docker.io/library/postgres:19.0-trixie
+
+COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /usr/local/bin/uv
+
+# The engine runs with the system's Python and needs no packages from PyPI.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends postgresql-19-cron python3-psycopg \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY postgresql/postgresql.conf postgresql/pg_hba.conf /usr/local/share/pgmesh/
+COPY postgresql/initdb/ /usr/local/share/pgmesh/initdb/
+# `install.sh` copies these files from the image to the host.
+COPY defaults.env /usr/local/share/pgmesh/
+COPY quadlets/ /usr/local/share/pgmesh/quadlets/
+COPY postgresql/entrypoint.sh /usr/local/bin/
+COPY --chmod=755 engine/engine.py /usr/local/bin/pgmesh-engine
+# Both folders belong to `postgres`, the user that runs both containers:
+# - /run/pgmesh holds the private key of the domain certificate.
+# - When podman first mounts the empty volume `pgmesh-models` at /models, it sets
+#   the owner of the volume's top folder to the owner of the image's /models. So the 
+#   engine can delete the file `.reload` there.
+RUN install --directory --owner=postgres --group=postgres /run/pgmesh /models
+
+# Peer authentication requires that the operating system user and the role have the
+# same name. Running as `postgres` lets `podman exec pgmesh-postgresql psql` log in
+# without further options.
+USER postgres
+
+ENTRYPOINT []
+CMD ["entrypoint.sh"]
