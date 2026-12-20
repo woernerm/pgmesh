@@ -3,8 +3,9 @@
 # restore: the secrets, the user's own files and the volumes.
 set -euo pipefail
 
-# PGMESH_IMAGE allows a test of a local build.
-image=${PGMESH_IMAGE:-ghcr.io/woernerm/pgmesh:0.1.0}
+# The release workflow replaces the placeholder. PGMESH_IMAGE allows a test of a local
+# build.
+image=${PGMESH_IMAGE:-@DEFAULT_IMAGE@}
 config=~/.config/pgmesh
 units=~/.config/containers/systemd/pgmesh
 

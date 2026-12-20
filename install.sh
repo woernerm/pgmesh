@@ -5,8 +5,9 @@
 # from `/dev/tty`. A second run keeps the secrets and the link, so it asks nothing.
 set -euo pipefail
 
-# PGMESH_IMAGE allows a test of a local build.
-image=${PGMESH_IMAGE:-ghcr.io/woernerm/pgmesh:0.1.0}
+# The release workflow replaces the placeholder. PGMESH_IMAGE allows a test of a local
+# build.
+image=${PGMESH_IMAGE:-@DEFAULT_IMAGE@}
 config=~/.config/pgmesh
 units=~/.config/containers/systemd/pgmesh
 
@@ -54,8 +55,7 @@ NO_PROXY=${NO_PROXY:-}
 EOT
 
 podman run --rm "$image" tar -c -C /usr/local/share/pgmesh/quadlets . | tar -x -C "$units"
-# PGMESH_IMAGE can differ from the image in the quadlets.
-sed -i "s|^Image=.*|Image=$image|" "$units"/*.container
+sed -i "s|@IMAGE@|$image|" "$units"/*.container
 
 loginctl enable-linger "$USER"
 systemctl --user daemon-reload

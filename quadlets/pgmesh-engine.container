@@ -3,7 +3,8 @@ Description=pgmesh: SQLMesh engine
 
 [Container]
 ContainerName=pgmesh-engine
-Image=ghcr.io/woernerm/pgmesh:0.1.0
+# `install.sh` replaces the placeholder with the image that contains this file.
+Image=@IMAGE@
 Pod=pgmesh.pod
 Exec=pgmesh-engine
 Volume=pgmesh-models.volume:/models

@@ -1,0 +1,192 @@
+# Publish one image per PostgreSQL version for a version of pgmesh: for a new tag, and
+# for the newest tag every month and on request.
+#
+# The image tags contain both versions, e.g. `0.1.0-pg18.7`. So a new minor version of
+# PostgreSQL leads to a new tag and leaves the published images unchanged. A GitHub
+# release with the same version provides the scripts that install and uninstall pgmesh.
+name: Publish
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  # PostgreSQL publishes minor versions on the second Thursday of a month, which is
+  # the 14th at the latest. The official image follows on the same day.
+  schedule:
+    - cron: "0 6 15 * *"
+  workflow_dispatch:
+
+# Runs at the same time could both find an image unpublished and push it twice.
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # In contrast to the default shell, this one also stops if a command in a pipe fails.
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  # The maintainers of the official PostgreSQL image list its current versions here.
+  POSTGRES_VERSIONS_URL: https://raw.githubusercontent.com/docker-library/postgres/master/versions.json
+  # Older versions lack the login event trigger and the builtin locale.
+  OLDEST_POSTGRES_MAJOR: 17
+  # `install.sh` installs this major version. PostgreSQL cannot open the data of another
+  # major version, so users have to migrate their data when it changes.
+  DEFAULT_POSTGRES_MAJOR: 19
+
+jobs:
+  find-versions:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      pgmesh_version: ${{ steps.pgmesh.outputs.version }}
+      maintained_majors: ${{ steps.find.outputs.maintained_majors }}
+      unpublished: ${{ steps.filter.outputs.unpublished }}
+    steps:
+      - name: Find the version of pgmesh
+        id: pgmesh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Scheduled and manual runs start on a branch and publish the newest version.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=$GITHUB_REF_NAME
+          else
+            # Without a tag, `grep` fails and stops the workflow.
+            version=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' |
+              grep --extended-regexp '^[0-9]+\.[0-9]+\.[0-9]+$' | sort --version-sort |
+              tail --lines=1)
+          fi
+          echo "version=$version" | tee --append "$GITHUB_OUTPUT"
+          echo "PGMESH_VERSION=$version" >>"$GITHUB_ENV"
+
+      - name: Find the stable PostgreSQL versions
+        id: find
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output versions.json "$POSTGRES_VERSIONS_URL"
+          # Pre-releases have letters in their version, e.g. `19beta1`.
+          jq --raw-output --argjson oldest "$OLDEST_POSTGRES_MAJOR" \
+            '.[] | select(.major >= $oldest).version | select(test("^[0-9.]+$"))' \
+            versions.json | tee stable.txt
+          # A regular expression that matches each major version, e.g. `18|19`.
+          majors=$(jq --raw-output 'map(.major | numbers) | join("|")' versions.json)
+          echo "maintained_majors=$majors" | tee --append "$GITHUB_OUTPUT"
+
+      - name: Skip the versions with a published image
+        id: filter
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" |
+            skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unpublished=$(
+            while read -r version; do
+              error=$(skopeo inspect --raw --retry-times 3 \
+                "docker://$IMAGE:$PGMESH_VERSION-pg$version" 2>&1 >/dev/null) && continue
+              # Before the first release, ghcr may deny access to the missing package.
+              # Any other error, e.g. an unreachable ghcr, stops the workflow.
+              [[ $error =~ (manifest|name)\ unknown|denied|Forbidden ]] ||
+                { echo "$error" >&2; exit 1; }
+              echo "$version"
+            done <stable.txt | jq --compact-output --null-input --raw-input '[inputs]'
+          )
+          echo "unpublished=$unpublished" | tee --append "$GITHUB_OUTPUT"
+
+  delete-outdated-images:
+    needs: find-versions
+    # Without any major version, the job would delete all images.
+    if: needs.find-versions.outputs.maintained_majors != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      # Older minor versions stay available, as installations refer to them.
+      - name: Delete the images of PostgreSQL versions without maintenance
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          use-regex: true
+          delete-tags: '-pg\d+\.\d+$'
+          exclude-tags: '-pg(${{ needs.find-versions.outputs.maintained_majors }})\.\d+$'
+
+  publish:
+    name: PostgreSQL ${{ matrix.postgres }}
+    needs: find-versions
+    # GitHub reports an error for an empty matrix.
+    if: needs.find-versions.outputs.unpublished != '[]'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    # pgmesh may not support every PostgreSQL version. A version that fails the tests is
+    # not published, and the other versions are published nevertheless.
+    continue-on-error: true
+    strategy:
+      matrix:
+        postgres: ${{ fromJSON(needs.find-versions.outputs.unpublished) }}
+    env:
+      PGMESH_VERSION: ${{ needs.find-versions.outputs.pgmesh_version }}
+      POSTGRES_VERSION: ${{ matrix.postgres }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PGMESH_VERSION }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Build and test the image
+        run: uv run --locked pytest
+
+      - name: Publish the tested image
+        env:
+          TESTED_IMAGE: localhost/pgmesh:test
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" |
+            podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          podman push "$TESTED_IMAGE" "$IMAGE:$PGMESH_VERSION-pg$POSTGRES_VERSION"
+
+  release:
+    needs: [find-versions, publish]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      packages: read
+    env:
+      PGMESH_VERSION: ${{ needs.find-versions.outputs.pgmesh_version }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.PGMESH_VERSION }}
+          persist-credentials: false
+
+      - name: Fill in the newest image of the default PostgreSQL version
+        run: |
+          echo "$GITHUB_TOKEN" |
+            skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Without a published image, `grep` fails and stops the release.
+          tag=$(skopeo list-tags "docker://$IMAGE" | jq --raw-output '.Tags[]' |
+            grep "^$PGMESH_VERSION-pg$DEFAULT_POSTGRES_MAJOR\." | sort --version-sort |
+            tail --lines=1)
+          sed --in-place "s|@DEFAULT_IMAGE@|$IMAGE:$tag|" install.sh uninstall.sh
+
+      # Existing releases get the scripts with the newest image, e.g. after a new minor
+      # version of PostgreSQL.
+      - name: Create the release or update its scripts
+        run: |
+          if gh release view "$PGMESH_VERSION" >/dev/null; then
+            gh release upload "$PGMESH_VERSION" install.sh uninstall.sh --clobber
+          else
+            gh release create "$PGMESH_VERSION" install.sh uninstall.sh \
+              --verify-tag --generate-notes
+          fi

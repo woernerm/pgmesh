@@ -11,7 +11,8 @@ config=$home/.config/pgmesh
 drop_ins=$home/.config/containers/systemd/container.d
 image=localhost/pgmesh:dev
 
-podman build --tag "$image" .
+# Without a value, podman takes the build argument from the environment, if it is set.
+podman build --build-arg=POSTGRES_VERSION --tag "$image" .
 mkdir -p "$config" "$drop_ins"
 cp defaults.env "$config"
 # `Pod` reads custom.env, which holds the settings of the developer.

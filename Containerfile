@@ -4,6 +4,12 @@ FROM docker.io/library/postgres:${POSTGRES_VERSION}-trixie
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /usr/local/bin/uv
 
+# The official images of PostgreSQL 17 and older keep the data in their own volume at
+# /var/lib/postgresql/data. That volume covers the folder in pgmesh's volume, and
+# `podman rm -v` deletes it when the container stops. The images of PostgreSQL 18 and
+# newer use this folder in pgmesh's volume already.
+ENV PGDATA=/var/lib/postgresql/${PG_MAJOR}/docker
+
 # The engine runs with the system's Python and needs no packages from PyPI.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends "postgresql-${PG_MAJOR}-cron" python3-psycopg \

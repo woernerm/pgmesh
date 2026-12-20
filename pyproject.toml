@@ -1,0 +1,13 @@
+# The development environment of pgmesh. `uv run pytest` runs all tests.
+[dependency-groups]
+dev = [
+    "psycopg[binary]",
+    "pytest",
+    "pytest-timeout",
+]
+
+[tool.pytest.ini_options]
+# The test folders contain files with the same name, e.g. `test_engine.py`.
+addopts = "--import-mode=importlib"
+pythonpath = ["."]
+testpaths = ["tests"]

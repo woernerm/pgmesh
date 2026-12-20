@@ -84,8 +84,11 @@ def pod(
     """Start a pod, and remove it with its volume and secrets after the tests."""
     if existing := existing_object():
         pytest.exit(f"The {existing} exists. The tests would replace it.")
+    # Without a value, podman takes the build argument from the environment, if it is set.
     subprocess.run(
-        ["podman", "build", "--tag", IMAGE, ROOT], check=True, timeout=BUILD_TIMEOUT_S
+        ["podman", "build", "--build-arg=POSTGRES_VERSION", "--tag", IMAGE, ROOT],
+        check=True,
+        timeout=BUILD_TIMEOUT_S,
     )
     home = tmp_path_factory.mktemp("home")
     config_dir = home / ".config/pgmesh"

@@ -3,7 +3,8 @@ Description=pgmesh: PostgreSQL
 
 [Container]
 ContainerName=pgmesh-postgresql
-Image=ghcr.io/woernerm/pgmesh:0.1.0
+# `install.sh` replaces the placeholder with the image that contains this file.
+Image=@IMAGE@
 Pod=pgmesh.pod
 Volume=pgmesh.volume:/var/lib/postgresql
 # For the optional init script `custom.sql`.
