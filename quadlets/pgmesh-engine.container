@@ -3,7 +3,7 @@ Description=pgmesh: SQLMesh engine
 
 [Container]
 ContainerName=pgmesh-engine
-Image=ghcr.io/<org>/pgmesh:0.1.0
+Image=ghcr.io/woernerm/pgmesh:0.1.0
 Pod=pgmesh.pod
 Exec=pgmesh-engine
 Volume=pgmesh-models.volume:/models

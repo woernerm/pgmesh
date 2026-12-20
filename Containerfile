@@ -1,11 +1,12 @@
 # The pod runs PostgreSQL and the SQLMesh engine in two containers from this image.
-FROM docker.io/library/postgres:19.0-trixie
+ARG POSTGRES_VERSION=19.0
+FROM docker.io/library/postgres:${POSTGRES_VERSION}-trixie
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /usr/local/bin/uv
 
 # The engine runs with the system's Python and needs no packages from PyPI.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends postgresql-19-cron python3-psycopg \
+    && apt-get install --yes --no-install-recommends "postgresql-${PG_MAJOR}-cron" python3-psycopg \
     && rm -rf /var/lib/apt/lists/*
 
 COPY postgresql/postgresql.conf postgresql/pg_hba.conf /usr/local/share/pgmesh/

@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # PGMESH_IMAGE allows a test of a local build.
-image=${PGMESH_IMAGE:-ghcr.io/<org>/pgmesh:0.1.0}
+image=${PGMESH_IMAGE:-ghcr.io/woernerm/pgmesh:0.1.0}
 config=~/.config/pgmesh
 units=~/.config/containers/systemd/pgmesh
 

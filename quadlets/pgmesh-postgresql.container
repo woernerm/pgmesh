@@ -3,7 +3,7 @@ Description=pgmesh: PostgreSQL
 
 [Container]
 ContainerName=pgmesh-postgresql
-Image=ghcr.io/<org>/pgmesh:0.1.0
+Image=ghcr.io/woernerm/pgmesh:0.1.0
 Pod=pgmesh.pod
 Volume=pgmesh.volume:/var/lib/postgresql
 # For the optional init script `custom.sql`.
