@@ -33,9 +33,6 @@ env:
   POSTGRES_VERSIONS_URL: https://raw.githubusercontent.com/docker-library/postgres/master/versions.json
   # Older versions lack the login event trigger and the builtin locale.
   OLDEST_POSTGRES_MAJOR: 17
-  # `install.sh` installs this major version. PostgreSQL cannot open the data of another
-  # major version, so users have to migrate their data when it changes.
-  DEFAULT_POSTGRES_MAJOR: 19
 
 jobs:
   find-versions:
@@ -173,23 +170,19 @@ jobs:
           ref: ${{ env.PGMESH_VERSION }}
           persist-credentials: false
 
-      - name: Fill in the newest image of the default PostgreSQL version
+      - name: Fill in the image's repository and the version of pgmesh
         run: |
           echo "$GITHUB_TOKEN" |
             skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           # Without a published image, `grep` fails and stops the release.
-          tag=$(skopeo list-tags "docker://$IMAGE" | jq --raw-output '.Tags[]' |
-            grep "^$PGMESH_VERSION-pg$DEFAULT_POSTGRES_MAJOR\." | sort --version-sort |
-            tail --lines=1)
-          sed --in-place "s|@DEFAULT_IMAGE@|$IMAGE:$tag|" install.sh uninstall.sh
+          skopeo list-tags "docker://$IMAGE" | jq --raw-output '.Tags[]' |
+            grep "^$PGMESH_VERSION-pg" >/dev/null
+          sed --in-place "s|@REPOSITORY@|$IMAGE|; s|@VERSION@|$PGMESH_VERSION|" \
+            install.sh uninstall.sh
 
-      # Existing releases get the scripts with the newest image, e.g. after a new minor
-      # version of PostgreSQL.
-      - name: Create the release or update its scripts
+      # `install.sh` finds the images of PostgreSQL versions that are published later.
+      - name: Create the release unless it exists
         run: |
-          if gh release view "$PGMESH_VERSION" >/dev/null; then
-            gh release upload "$PGMESH_VERSION" install.sh uninstall.sh --clobber
-          else
+          gh release view "$PGMESH_VERSION" ||
             gh release create "$PGMESH_VERSION" install.sh uninstall.sh \
               --verify-tag --generate-notes
-          fi

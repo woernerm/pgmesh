@@ -2,12 +2,13 @@
 # Install or upgrade pgmesh for the current user.
 #
 # With `curl … | bash`, standard input holds this script. So `read` takes the answers
-# from `/dev/tty`. A second run keeps the secrets and the link, so it asks nothing.
+# from `/dev/tty`. A second run keeps the secrets and the link, so it asks only for the
+# PostgreSQL version.
 set -euo pipefail
 
-# The release workflow replaces the placeholder. PGMESH_IMAGE allows a test of a local
-# build.
-image=${PGMESH_IMAGE:-@DEFAULT_IMAGE@}
+# The release workflow replaces the placeholders.
+repository=@REPOSITORY@
+version=@VERSION@
 config=~/.config/pgmesh
 units=~/.config/containers/systemd/pgmesh
 
@@ -15,6 +16,33 @@ if [ "$(id -u)" -eq 0 ]; then
     echo "Run install.sh as the user who will own pgmesh, without sudo." >&2
     exit 1
 fi
+
+# PGMESH_IMAGE allows a test of a local build.
+if [ -n "${PGMESH_IMAGE:-}" ]; then
+    image=$PGMESH_IMAGE
+else
+    # There is one image per PostgreSQL version, e.g. `0.1.0-pg19.0`. The newest comes
+    # first, so that it is the default.
+    mapfile -t postgres_versions < <(
+        podman search --list-tags --limit 1000 --format '{{.Tag}}' "$repository" |
+            sed -n "s/^$version-pg//p" | sort --version-sort --reverse
+    )
+    if [ ${#postgres_versions[@]} -eq 0 ]; then
+        echo "Found no image of pgmesh $version in $repository." >&2
+        exit 1
+    fi
+    for i in "${!postgres_versions[@]}"; do
+        echo "$((i + 1))) PostgreSQL ${postgres_versions[i]}"
+    done
+    choice=0
+    until [[ $choice =~ ^[0-9]+$ ]] &&
+        ((choice >= 1 && choice <= ${#postgres_versions[@]})); do
+        read -rp "PostgreSQL version to install [1]: " choice </dev/tty
+        choice=${choice:-1}
+    done
+    image=$repository:$version-pg${postgres_versions[choice - 1]}
+fi
+
 mkdir -p "$config" "$units"
 
 # Clients keep a copy of a self-signed certificate. So it is valid for 10 years.
