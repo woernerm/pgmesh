@@ -31,14 +31,24 @@ else
         echo "Found no image of pgmesh $version in $repository." >&2
         exit 1
     fi
+    # PostgreSQL cannot open the data of another major version. So a reinstallation
+    # defaults to the newest image of the installed major version.
+    installed_major=$(sed -n 's/^Image=.*-pg\([0-9]*\)\..*/\1/p' \
+        "$units/pgmesh-postgresql.container" 2>/dev/null || true)
+    default=
     for i in "${!postgres_versions[@]}"; do
         echo "$((i + 1))) PostgreSQL ${postgres_versions[i]}"
+        major=${postgres_versions[i]%%.*}
+        if [ -z "$default" ] && [ "$major" = "$installed_major" ]; then
+            default=$((i + 1))
+        fi
     done
+    default=${default:-1}
     choice=0
     until [[ $choice =~ ^[0-9]+$ ]] &&
         ((choice >= 1 && choice <= ${#postgres_versions[@]})); do
-        read -rp "PostgreSQL version to install [1]: " choice </dev/tty
-        choice=${choice:-1}
+        read -rp "PostgreSQL version to install [$default]: " choice </dev/tty
+        choice=${choice:-$default}
     done
     image=$repository:$version-pg${postgres_versions[choice - 1]}
 fi
