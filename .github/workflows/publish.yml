@@ -105,6 +105,9 @@ jobs:
     if: needs.find-versions.outputs.maintained_majors != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # Outdated images do no harm, so a failed cleanup leaves the run successful, e.g.
+    # before the first release, when the package does not exist yet.
+    continue-on-error: true
     permissions:
       packages: write
     steps:
