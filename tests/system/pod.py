@@ -180,11 +180,13 @@ def existing_object() -> str | None:
 def _units(drop_ins_dir: Path) -> dict[str, str]:
     """Generate the systemd units from the quadlets and the drop-ins in `drop_ins_dir`.
 
+    The quadlets that `install.sh` puts into `drop_ins_dir` replace those of the working
+    tree, as the generator takes a quadlet from the first folder that contains it.
     Return the contents of the units by their names, in the order of their start.
     """
     generator = subprocess.run(
         [QUADLET_GENERATOR, "-dryrun", "-user"],
-        env=os.environ | dict(QUADLET_UNIT_DIRS=f"{QUADLETS_DIR}:{drop_ins_dir}"),
+        env=os.environ | dict(QUADLET_UNIT_DIRS=f"{drop_ins_dir}:{QUADLETS_DIR}"),
         capture_output=True,
         text=True,
         check=True,

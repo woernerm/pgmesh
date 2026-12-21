@@ -17,6 +17,10 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
+# An existing installation names its image in its quadlet.
+installed_image=$(sed -n 's/^Image=//p' "$units/pgmesh-postgresql.container" \
+    2>/dev/null) || true
+
 # PGMESH_IMAGE allows a test of a local build.
 if [ -n "${PGMESH_IMAGE:-}" ]; then
     image=$PGMESH_IMAGE
@@ -33,8 +37,7 @@ else
     fi
     # PostgreSQL cannot open the data of another major version. So a reinstallation
     # defaults to the newest image of the installed major version.
-    installed_major=$(sed -n 's/^Image=.*-pg\([0-9]*\)\..*/\1/p' \
-        "$units/pgmesh-postgresql.container" 2>/dev/null || true)
+    installed_major=$(sed -n 's/.*-pg\([0-9]*\)\..*/\1/p' <<<"$installed_image")
     default=
     for i in "${!postgres_versions[@]}"; do
         echo "$((i + 1))) PostgreSQL ${postgres_versions[i]}"
@@ -51,6 +54,19 @@ else
         choice=${choice:-$default}
     done
     image=$repository:$version-pg${postgres_versions[choice - 1]}
+fi
+
+# While pgmesh is stopped, the new image prepares the data, e.g. upgrades it to a new
+# major version of PostgreSQL. If that fails, the previous image starts again.
+if [ -n "$installed_image" ]; then
+    systemctl --user stop pgmesh-pod.service
+    if ! podman run --rm --volume pgmesh:/var/lib/postgresql "$image" \
+        pgmesh-create-data; then
+        systemctl --user start pgmesh-pod.service
+        podman rmi "$image" >/dev/null
+        echo "The upgrade failed. pgmesh runs with $installed_image again." >&2
+        exit 1
+    fi
 fi
 
 mkdir -p "$config" "$units"

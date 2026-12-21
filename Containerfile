@@ -11,8 +11,10 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.19 /uv /usr/local/bin/uv
 ENV PGDATA=/var/lib/postgresql/${PG_MAJOR}/docker
 
 # The engine runs with the system's Python and needs no packages from PyPI.
+# `pgmesh-create-data` upgrades data of the previous major version with its programs.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends "postgresql-${PG_MAJOR}-cron" python3-psycopg \
+        "postgresql-$((PG_MAJOR - 1))" "postgresql-$((PG_MAJOR - 1))-cron" \
     && rm -rf /var/lib/apt/lists/*
 
 COPY postgresql/postgresql.conf postgresql/pg_hba.conf /usr/local/share/pgmesh/
@@ -21,6 +23,7 @@ COPY postgresql/initdb/ /usr/local/share/pgmesh/initdb/
 COPY defaults.env /usr/local/share/pgmesh/
 COPY quadlets/ /usr/local/share/pgmesh/quadlets/
 COPY postgresql/entrypoint.sh /usr/local/bin/
+COPY --chmod=755 postgresql/create-data.sh /usr/local/bin/pgmesh-create-data
 COPY --chmod=755 engine/engine.py /usr/local/bin/pgmesh-engine
 # Both folders belong to `postgres`, the user that runs both containers:
 # - /run/pgmesh holds the private key of the domain certificate.

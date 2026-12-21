@@ -75,21 +75,8 @@ def proxy_certificate(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="session")
-def pod(
-    tmp_path_factory: pytest.TempPathFactory,
-    certificate: tuple[Path, Path],
-    proxy_certificate: Path,
-    passwords: dict[str, str],
-) -> Iterator[Pod]:
-    """Start a pod, and remove it with its volume and secrets after the tests."""
-    if existing := existing_object():
-        pytest.exit(f"The {existing} exists. The tests would replace it.")
-    # Without a value, podman takes the build argument from the environment, if it is set.
-    subprocess.run(
-        ["podman", "build", "--build-arg=POSTGRES_VERSION", "--tag", IMAGE, ROOT],
-        check=True,
-        timeout=BUILD_TIMEOUT_S,
-    )
+def home(tmp_path_factory: pytest.TempPathFactory, proxy_certificate: Path) -> Path:
+    """Create the home folder of the user who runs pgmesh, with its settings."""
     home = tmp_path_factory.mktemp("home")
     config_dir = home / ".config/pgmesh"
     config_dir.mkdir(parents=True)
@@ -114,7 +101,22 @@ def pod(
         drop_in = home / DROP_INS_DIR / f"{container}.container.d/image.conf"
         drop_in.parent.mkdir(parents=True)
         drop_in.write_text(f"[Container]\nImage={IMAGE}\n")
+    return home
 
+
+@pytest.fixture(scope="session")
+def pod(
+    home: Path, certificate: tuple[Path, Path], passwords: dict[str, str]
+) -> Iterator[Pod]:
+    """Start a pod, and remove it with its volume and secrets after the tests."""
+    if existing := existing_object():
+        pytest.exit(f"The {existing} exists. The tests would replace it.")
+    # Without a value, podman takes the build argument from the environment, if set.
+    subprocess.run(
+        ["podman", "build", "--build-arg=POSTGRES_VERSION", "--tag", IMAGE, ROOT],
+        check=True,
+        timeout=BUILD_TIMEOUT_S,
+    )
     pod = Pod(home)
     certificate_file, key_file = certificate
     # Put the key first, so a test checks that the order in the secret does not matter.

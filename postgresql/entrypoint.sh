@@ -13,12 +13,7 @@ sed -n '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/p' \
 sed -n '/-----BEGIN .*PRIVATE KEY-----/,/-----END .*PRIVATE KEY-----/p' \
     /run/secrets/domain_cert >/run/pgmesh/server.key
 
-if [ ! -s "$PGDATA/PG_VERSION" ]; then
-    # The builtin locale keeps text indexes valid across glibc upgrades.
-    initdb --locale-provider=builtin --builtin-locale=C.UTF-8 \
-        --auth-local=peer --auth-host=scram-sha-256 --no-instructions
-    echo "include '/usr/local/share/pgmesh/postgresql.conf'" >>"$PGDATA/postgresql.conf"
-fi
+pgmesh-create-data
 
 # Listen on the Unix socket only, so that no client connects during the init scripts.
 pg_ctl --wait \
@@ -47,4 +42,6 @@ for script in /usr/local/share/pgmesh/initdb/* /docker-entrypoint-initdb.d/* \
 done
 
 pg_ctl --wait --mode=fast stop
+# After a successful start, the data of the previous major version is obsolete.
+rm -rf "/var/lib/postgresql/$((PG_MAJOR - 1))"
 exec postgres -c "cron.database_name=$PGDATABASE"
