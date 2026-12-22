@@ -176,6 +176,8 @@ HTTP_PROXY=${HTTP_PROXY:-}
 HTTPS_PROXY=${HTTPS_PROXY:-}
 NO_PROXY=${NO_PROXY:-}
 EOT
+# The proxy settings may contain a password.
+chmod 600 "$config/custom.env"
 
 podman run --rm "$image" tar -c -C /usr/local/share/pgmesh/quadlets . | tar -x -C "$units"
 sed -i "s|@IMAGE@|$image|" "$units"/*.container

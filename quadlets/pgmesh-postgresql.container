@@ -6,6 +6,8 @@ ContainerName=pgmesh-postgresql
 # `install.sh` replaces the placeholder with the image that contains this file.
 Image=@IMAGE@
 Pod=pgmesh.pod
+NoNewPrivileges=true
+DropCapability=all
 Volume=pgmesh.volume:/var/lib/postgresql
 # For the optional init script `custom.sql`.
 Volume=%h/.config/pgmesh:/etc/pgmesh:ro,z
