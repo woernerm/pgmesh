@@ -289,6 +289,44 @@ until podman exec pgmesh-postgresql pg_isready --quiet --host=localhost \
     sleep 1
 done
 
+# The person who installs pgmesh usually develops models as well. Without a terminal,
+# e.g. in an automated installation, the cheat sheet shows how to add a developer later.
+# `pg_has_role()` is true for superusers as well, so they are excluded.
+has_developer=$(podman exec pgmesh-postgresql psql --tuples-only --no-align --command \
+    "SELECT EXISTS (SELECT FROM pg_roles WHERE rolcanlogin AND NOT rolsuper
+        AND pg_has_role(oid, 'developer', 'MEMBER'))")
+if [ "$has_developer" = f ] && { : </dev/tty; } 2>/dev/null; then
+    step "Developer"
+    echo "    pgmesh has no developer yet. Lowercase letters, digits and underscores,"
+    echo "    starting with a letter."
+    # The pattern rules out quotes, so the name is safe in the SQL statements below.
+    developer=
+    until [[ $developer =~ ^[a-z][a-z0-9_]{0,62}$ ]] &&
+        [ "$(podman exec pgmesh-postgresql psql --tuples-only --no-align --command \
+            "SELECT NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$developer')")" = t ]
+    do
+        [ -z "$developer" ] || echo "    The name is invalid or taken."
+        read -rp "    Developer name [$USER]: " developer </dev/tty
+        developer=${developer:-$USER}
+    done
+    while true; do
+        read -rsp "    Password: " password </dev/tty
+        echo
+        read -rsp "    Repeat the password: " repeated </dev/tty
+        echo
+        [ -z "$password" ] || [ "$password" != "$repeated" ] || break
+        echo "    The passwords are empty or differ."
+    done
+    # psql's `\password` hashes the password before it sends it. So the password appears
+    # neither in the server log nor in the query statistics. It asks for it twice, and
+    # without a terminal, it writes its questions to stderr, which only errors shall
+    # reach.
+    printf '%s\n%s\n' "$password" "$password" |
+        podman exec -i pgmesh-postgresql psql --quiet \
+            --command="CREATE ROLE $developer LOGIN IN ROLE developer" \
+            --command="\\password $developer" 2>&1 >/dev/null | sed '/^Enter /d' >&2
+fi
+
 # Every upgrade would otherwise leave the previous image on the disk.
 podman images --quiet --filter "reference=${image%:*}" --filter "before=$image" |
     xargs --no-run-if-empty podman rmi >/dev/null

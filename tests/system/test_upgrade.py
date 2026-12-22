@@ -115,6 +115,9 @@ def install(
             env=env | dict(PGMESH_IMAGE=image),
             cwd=tmp_path,
             stdin=subprocess.DEVNULL,
+            # Without a controlling terminal, `install.sh` cannot open `/dev/tty` and
+            # skips the question for a developer instead of waiting for an answer.
+            start_new_session=True,
             capture_output=True,
             text=True,
             timeout=INSTALL_TIMEOUT_S,
