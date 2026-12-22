@@ -224,12 +224,12 @@ CONNECT
   Host       $cert_host
   Port       $PG_PORT
   Database   $PG_DATABASE
-  TLS        sslmode=$sslmode sslrootcert=$sslrootcert
+  TLS        sslmode=$sslmode sslrootcert=$sslrootcert channel_binding=require
 
   $tls_note
 
   Connect with psql:
-    psql "postgresql://john_doe@$cert_host:$PG_PORT/$PG_DATABASE?sslmode=$sslmode&sslrootcert=$sslrootcert"
+    psql "postgresql://john_doe@$cert_host:$PG_PORT/$PG_DATABASE?sslmode=$sslmode&sslrootcert=$sslrootcert&channel_binding=require"
 
 USERS
   Add the developer john_doe with a random password, which the command prints. For
