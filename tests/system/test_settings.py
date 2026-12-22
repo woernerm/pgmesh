@@ -9,6 +9,8 @@ import pytest
 
 from tests.system.pod import CONTAINER, DATA_DIR, ENGINE
 
+LOG_TIMEOUT_S = 10
+
 
 def _logs(container: str = CONTAINER) -> str:
     """Return the stdout and stderr of `container`."""
@@ -75,6 +77,16 @@ def test_shall_keep_passwords_out_of_the_log_and_the_data_volume(pod, passwords)
         result = pod.exec("grep", "--recursive", "--fixed-strings", password, DATA_DIR)
         # grep exits with 1 if it finds nothing, and with 2 on an error.
         assert result.returncode == 1, role
+
+
+def test_shall_log_successful_logins(connect, developer):
+    process_id = connect(developer).info.backend_pid
+    login = rf"^\[{process_id}\] .*connection authorized: user={developer} "
+    # The log may receive the line shortly after the login.
+    deadline_s = time.monotonic() + LOG_TIMEOUT_S
+    while not re.search(login, _logs(), flags=re.MULTILINE):
+        assert time.monotonic() < deadline_s, "The log does not contain the login."
+        time.sleep(0.5)
 
 
 def test_shall_log_without_a_timestamp(pod):
