@@ -24,7 +24,7 @@ small teams who do not want to pay for a data platform, whether at work or at ho
 You need a 64-bit Linux with systemd and [Podman](https://podman.io/) 5 or newer. Simply 
 run 
 ```sh
-curl -fsSLO https://github.com/woernerm/pgmesh/releases/latest/download/install.sh
+curl -fsSL https://github.com/woernerm/pgmesh/releases/latest/download/install.sh | bash
 ```
 as your normal user, without `sudo`, and follow the intructions on the screen. After the 
 installation completes, the script leaves you with a `pgmesh-help.txt` file, which 
