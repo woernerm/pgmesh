@@ -7,15 +7,8 @@
 <p align="center"><strong>Fresh data for peanuts.</strong></p>
 
 <p align="center">
-    <a href="https://www.postgresql.org"><img src="https://img.shields.io/badge/PostgreSQL-19-0F766E?style=flat-square" alt="PostgreSQL 19" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-0F766E?style=flat-square" alt="License: Apache 2.0" /></a>
-</p>
-
-<p align="center">
     <a href="#introduction">Introduction</a> •
-    <a href="#installation">Installation</a> •
-    <a href="#example-report">Example Report</a> •
-    <a href="#quick-guide">Quick Guide</a>
+    <a href="#installation">Installation</a>
 </p>
 
 ## Introduction
@@ -29,16 +22,19 @@ small teams who do not want to pay for a data platform, whether at work or at ho
 
 ## Installation
 
-You need a 64-bit Linux with systemd and [Podman](https://podman.io/) 5 or newer. Simply run 
+You need a 64-bit Linux with systemd and [Podman](https://podman.io/) 5 or newer. Simply 
+run 
 ```sh
 curl -fsSLO https://github.com/woernerm/pgmesh/releases/latest/download/install.sh
-bash install.sh
 ```
-as your normal user, without `sudo`, and follow the intructions on the screen. After the installation completes, the script leaves you with a `pgmesh-help.txt` file, which explains important commands and how to connect to the database.
+as your normal user, without `sudo`, and follow the intructions on the screen. After the 
+installation completes, the script leaves you with a `pgmesh-help.txt` file, which 
+explains important commands and how to connect to the database.
 
 ### Your SQLMesh project
 
-Avoid using `sqlmesh[postgres]` as dependency. Instead, use `sqlmesh` and `psycopg2-binary` separately. 
+Avoid using `sqlmesh[postgres]` as dependency. Instead, use `sqlmesh` and 
+`psycopg2-binary` separately. 
 
 You can copy and apply the project to pgmesh like this:
 
