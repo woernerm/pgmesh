@@ -30,8 +30,10 @@ def test_developer_shall_see_the_queries_of_all_roles(pod, connect, developer):
     assert cursor.fetchall() == [("SELECT $1 AS seen_by_developers",)]
 
 
-def test_viewer_shall_read_new_schemas_of_the_prod_environment(connect, viewer):
-    connect("sqlmesh").cursor().execute(
+def test_viewer_shall_read_new_schemas_of_the_prod_environment(
+    connect, developer, viewer
+):
+    connect(developer).cursor().execute(
         "CREATE SCHEMA prod_schema; CREATE VIEW prod_schema.model AS SELECT 1 AS id"
     )
     cursor = connect(viewer).cursor()
@@ -42,8 +44,10 @@ def test_viewer_shall_read_new_schemas_of_the_prod_environment(connect, viewer):
 @pytest.mark.parametrize(
     "schema", ["sqlmesh_state", "sqlmesh__dev_schema", "dev_schema__dev"]
 )
-def test_viewer_shall_not_read_other_schemas_of_sqlmesh(connect, viewer, schema):
-    connect("sqlmesh").cursor().execute(
+def test_viewer_shall_not_read_other_schemas_of_sqlmesh(
+    connect, developer, viewer, schema
+):
+    connect(developer).cursor().execute(
         f"CREATE SCHEMA {schema}; CREATE TABLE {schema}.model AS SELECT 1 AS id"
     )
     with pytest.raises(psycopg.errors.InsufficientPrivilege):

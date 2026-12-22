@@ -7,6 +7,9 @@ Description=pgmesh: PostgreSQL and a SQLMesh engine
 
 [Pod]
 PodName=pgmesh
+# By default, the containers also share `/dev/shm`. Both run as the same user, so models
+# could change the shared memory of PostgreSQL.
+PodmanArgs=--share=net,uts
 PublishPort=${PG_PORT}:5432
 
 [Service]

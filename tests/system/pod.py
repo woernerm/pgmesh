@@ -157,6 +157,11 @@ class Pod:
         """Run `sql` as `postgres` over the Unix socket, as an administrator would."""
         return self.exec("psql", *PSQL_OPTIONS, stdin=sql)
 
+    def engine_can_log_in(self, password: str) -> bool:
+        """Return whether `sqlmesh` can log in with `password` from the engine."""
+        login = ("env", f"PGPASSWORD={password}", "psql", "--command=SELECT")
+        return self.exec(*login, container=ENGINE).returncode == 0
+
     def __init__(self, home: Path):
         self._home = home
         self._runtime_dir = home / "run"

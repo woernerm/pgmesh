@@ -41,24 +41,41 @@ def test_shall_require_a_password_from_loopback_addresses(pod, host):
     assert "no password supplied" in result.stderr
 
 
-def test_shall_refuse_a_wrong_password(connect):
+def test_shall_refuse_a_wrong_password(connect, developer):
     with pytest.raises(
         psycopg.OperationalError, match="password authentication failed"
     ):
-        connect("sqlmesh", password="wrong")
+        connect(developer, password="wrong")
 
 
-def test_shall_log_in_sqlmesh_with_the_password_of_its_secret(connect):
-    assert connect("sqlmesh").pgconn.ssl_in_use
+def test_shall_log_in_sqlmesh_with_the_password_of_its_secret(pod, passwords):
+    assert pod.engine_can_log_in(passwords["sqlmesh"])
 
 
-def test_shall_identify_with_the_domain_certificate_given_after_its_key(connect):
+def test_removed_developer_shall_not_log_in_as_sqlmesh(pod, connect, passwords):
+    pod.psql("CREATE ROLE jean_dupont LOGIN IN ROLE developer PASSWORD 'initial'")
+    try:
+        connect("jean_dupont", password="initial").execute(
+            "ALTER ROLE sqlmesh PASSWORD 'stolen'"
+        )
+        assert pod.psql("DROP ROLE jean_dupont").returncode == 0
+        # The login of the engine proves that `sqlmesh` has the stolen password.
+        assert pod.engine_can_log_in("stolen")
+        with pytest.raises(psycopg.OperationalError, match='rejects .* user "sqlmesh"'):
+            connect("sqlmesh", password="stolen")
+    finally:
+        pod.psql(f"ALTER ROLE sqlmesh PASSWORD '{passwords['sqlmesh']}'")
+
+
+def test_shall_identify_with_the_domain_certificate_given_after_its_key(
+    connect, developer
+):
     # `verify-ca` fails unless the server presents the certificate in `sslrootcert`.
-    connect("sqlmesh", sslmode="verify-ca")
+    connect(developer, sslmode="verify-ca")
 
 
-def test_shall_support_channel_binding(connect):
-    connect("sqlmesh", sslmode="require", channel_binding="require")
+def test_shall_support_channel_binding(connect, developer):
+    connect(developer, sslmode="require", channel_binding="require")
 
 
 def test_certificate_copy_for_clients_shall_hold_the_certificate_only(pod, certificate):

@@ -326,14 +326,14 @@ def restart(
 
 
 @pytest.fixture
-def refreshes(project: None, connect) -> psycopg.Connection:
+def refreshes(project: None, connect, developer: str) -> psycopg.Connection:
     """Return a connection that listens for `pgmesh_refreshed`, right after a run.
 
     The fixture requests a run and waits for it. A run starts a new run interval, so
     the next scheduled run starts only after `RUN_INTERVAL_S`. The tests rely on runs
     that take at most `MAX_RUN_DURATION_S`, so the fixture fails for a longer run.
     """
-    connection = connect("sqlmesh")
+    connection = connect(developer)
     connection.execute("LISTEN pgmesh_refreshed")
     started_s = time.monotonic()
     connection.execute("NOTIFY pgmesh_run")
@@ -493,7 +493,7 @@ def test_shall_not_run_the_project_after_a_failed_deployment(
     pod, broken_project, connect, developer
 ):
     assert _reload(pod) == [FAILED_FILE]
-    refreshes = connect("sqlmesh")
+    refreshes = connect(developer)
     refreshes.execute("LISTEN pgmesh_refreshed")
     connect(developer).execute("NOTIFY pgmesh_run")
     # The wait covers the requested run and the next scheduled run.
@@ -607,6 +607,12 @@ def test_shall_run_postgresql_in_its_own_container_only(pod):
     # Finding PostgreSQL in its own container proves that the search works.
     assert "postgres" in _process_names(CONTAINER)
     assert "postgres" not in _process_names(ENGINE)
+
+
+def test_engine_shall_not_access_the_shared_memory_of_postgresql(pod):
+    # Finding the files in PostgreSQL's own container proves that the search works.
+    assert "PostgreSQL." in pod.exec("ls", "/dev/shm").stdout
+    assert "PostgreSQL." not in pod.exec("ls", "/dev/shm", container=ENGINE).stdout
 
 
 def test_pod_shall_listen_on_the_port_of_postgresql_only(pod, project):

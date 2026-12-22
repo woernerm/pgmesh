@@ -1,9 +1,10 @@
 # Publish one image per PostgreSQL version for a version of pgmesh: for a new tag, and
 # for the newest tag every month and on request.
 #
-# The image tags contain both versions, e.g. `0.1.0-pg18.7`. So a new minor version of
-# PostgreSQL leads to a new tag and leaves the published images unchanged. A GitHub
-# release with the same version provides the scripts that install and uninstall pgmesh.
+# The image tags contain both versions and the build date, e.g. `0.1.0-pg18.7-20270115`.
+# So a new minor version or a new base image, e.g. with security updates of Debian, leads
+# to a new tag and leaves the published images unchanged. A GitHub release with the
+# same version provides the scripts that install and uninstall pgmesh.
 name: Publish
 
 on:
@@ -76,21 +77,34 @@ jobs:
           majors=$(jq --raw-output 'map(.major | numbers) | join("|")' versions.json)
           echo "maintained_majors=$majors" | tee --append "$GITHUB_OUTPUT"
 
-      - name: Skip the versions with a published image
+      - name: Skip the versions with a published image of the current base image
         id: filter
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GITHUB_TOKEN" |
             skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Before the first release, ghcr may deny access to the missing package.
+          # Any other error, e.g. an unreachable ghcr, stops the workflow.
+          tags=$(skopeo list-tags --retry-times 3 "docker://$IMAGE" 2>&1) ||
+            [[ $tags =~ (manifest|name)\ unknown|denied|Forbidden ]] ||
+            { echo "$tags" >&2; exit 1; }
           unpublished=$(
+            set -e  # Bash does not pass this option on to `$(…)`.
             while read -r version; do
-              error=$(skopeo inspect --raw --retry-times 3 \
-                "docker://$IMAGE:$PGMESH_VERSION-pg$version" 2>&1 >/dev/null) && continue
-              # Before the first release, ghcr may deny access to the missing package.
-              # Any other error, e.g. an unreachable ghcr, stops the workflow.
-              [[ $error =~ (manifest|name)\ unknown|denied|Forbidden ]] ||
-                { echo "$error" >&2; exit 1; }
+              tag=$(grep --only-matching "\"$PGMESH_VERSION-pg${version}[-0-9]*\"" \
+                <<<"$tags" | tr --delete '"' | sort --version-sort | tail --lines=1) || true
+              if [ -n "$tag" ]; then
+                # `podman build` records the name and the digest of the base image.
+                read -r base digest < <(skopeo inspect --raw --retry-times 3 \
+                  "docker://$IMAGE:$tag" | jq --raw-output '.annotations |
+                    "\(.["org.opencontainers.image.base.name"]) \(
+                      .["org.opencontainers.image.base.digest"])"')
+                current=$(skopeo inspect --raw --retry-times 3 "docker://$base" |
+                  jq --raw-output '.manifests[] |
+                    select(.platform.architecture == "amd64").digest')
+                [ "$digest" != "$current" ] || continue
+              fi
               echo "$version"
             done <stable.txt | jq --compact-output --null-input --raw-input '[inputs]'
           )
@@ -113,8 +127,8 @@ jobs:
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           use-regex: true
-          delete-tags: '-pg\d+\.\d+$'
-          exclude-tags: '-pg(${{ needs.find-versions.outputs.maintained_majors }})\.\d+$'
+          delete-tags: '-pg\d+\.\d+(-\d+)?$'
+          exclude-tags: '-pg(${{ needs.find-versions.outputs.maintained_majors }})\.\d+(-\d+)?$'
 
   publish:
     name: PostgreSQL ${{ matrix.postgres }}
@@ -152,7 +166,8 @@ jobs:
         run: |
           echo "$GITHUB_TOKEN" |
             podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          podman push "$TESTED_IMAGE" "$IMAGE:$PGMESH_VERSION-pg$POSTGRES_VERSION"
+          podman push "$TESTED_IMAGE" \
+            "$IMAGE:$PGMESH_VERSION-pg$POSTGRES_VERSION-$(date --utc +%Y%m%d)"
 
   release:
     needs: [find-versions, publish]

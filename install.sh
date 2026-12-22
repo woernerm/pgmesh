@@ -66,11 +66,12 @@ if [ -n "${PGMESH_IMAGE:-}" ]; then
     image=$PGMESH_IMAGE
 else
     step "PostgreSQL version"
-    # There is one image per PostgreSQL version, e.g. `0.1.0-pg19.0`. The newest comes
-    # first, so that it is the default.
+    # The newest PostgreSQL version comes first, so that it is the default. `awk` keeps
+    # only the newest build of each version, e.g. `19.0-20270115`.
     mapfile -t postgres_versions < <(
         podman search --list-tags --limit 1000 --format '{{.Tag}}' "$repository" |
-            sed -n "s/^$version-pg//p" | sort --version-sort --reverse
+            sed -n "s/^$version-pg//p" | sort --version-sort --reverse |
+            awk -F- '!seen[$1]++'
     )
     [ ${#postgres_versions[@]} -gt 0 ] ||
         fail "Found no image of pgmesh $version in $repository."
@@ -79,7 +80,7 @@ else
     installed_major=$(sed -n 's/.*-pg\([0-9]*\)\..*/\1/p' <<<"$installed_image")
     default=
     for i in "${!postgres_versions[@]}"; do
-        echo "    $((i + 1))) PostgreSQL ${postgres_versions[i]}"
+        echo "    $((i + 1))) PostgreSQL ${postgres_versions[i]%-*}"
         major=${postgres_versions[i]%%.*}
         if [ -z "$default" ] && [ "$major" = "$installed_major" ]; then
             default=$((i + 1))
@@ -193,7 +194,7 @@ issuer=$(openssl x509 -noout -issuer <<<"$cert")
 # `verify-full` requires that clients connect with a name that the certificate contains.
 # A wildcard name is no host name.
 cert_host=$(openssl x509 -noout -ext subjectAltName <<<"$cert" | grep -o 'DNS:[^,]*' |
-    grep -vm1 '\*' | cut -d: -f2) || true
+    awk -F: '!/\*/ && !n++ { print $2 }') || true
 cert_host=${cert_host:-$hostname}
 if [ "${subject#subject=}" = "${issuer#issuer=}" ]; then
     sslmode=verify-ca sslrootcert=server.crt
@@ -236,6 +237,7 @@ USERS
 
   Remove john_doe:
     podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
+  Then restart pgmesh (see SERVICE) to close the open connections of john_doe.
 
   Log in as superuser:
     podman exec -it pgmesh-postgresql psql
