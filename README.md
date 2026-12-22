@@ -1,8 +1,7 @@
-<p align="center">
-    <img src="data/readme/logo.svg" alt="pgmesh logo" width="25%" />
-</p>
-
-<h3 align="center">pgmesh</h3>
+<h3 align="center">
+    <img src="data/readme/logo.svg" alt="pgmesh logo" width="25%" /><br>
+    pgmesh
+</h3>
 
 <p align="center"><strong>Fresh data for peanuts.</strong></p>
 
