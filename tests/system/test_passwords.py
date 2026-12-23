@@ -45,6 +45,14 @@ def test_shall_refuse_the_initial_password_as_new_password(connect, new_user):
         _change_password(connection, INITIAL_PASSWORD)
 
 
+def test_shall_refuse_the_initial_password_after_a_rejected_one(connect, new_user):
+    connection = connect(new_user, password=INITIAL_PASSWORD)
+    with pytest.raises(psycopg.Error, match="password length"):
+        _change_password(connection, "7-chars")
+    with pytest.raises(psycopg.Error, match="password reuse policy"):
+        _change_password(connection, INITIAL_PASSWORD)
+
+
 def test_shall_refuse_a_password_with_fewer_than_8_characters(connect, new_user):
     connection = connect(new_user, password=INITIAL_PASSWORD)
     with pytest.raises(psycopg.Error, match="password length"):
