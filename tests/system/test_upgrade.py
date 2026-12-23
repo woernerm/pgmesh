@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.system.conftest import BUILD_TIMEOUT_S, IMAGE, ROOT
+from tests.system.conftest import BUILD_TIMEOUT_S, IMAGE, ROOT, _create_member
 from tests.system.pod import CONTAINER, DATA_DIR, DROP_INS_DIR, ENGINE, VOLUMES, Pod
 
 # A repository of their own keeps the tests from removing other images of pgmesh.
@@ -156,6 +156,17 @@ def test_shall_keep_the_data_of_the_previous_major_version(
     assert result.returncode == 0, result.stdout + result.stderr
     assert _server_major(pod) == _postgres_major(IMAGE)
     assert pod.psql("SELECT state FROM upgrade_check").stdout.strip() == "kept"
+
+
+def test_users_shall_keep_their_passwords_after_the_upgrade(
+    pod, previous_installation, install, connect
+):
+    passwords = {}
+    user = _create_member(pod, passwords, "jos_bleau", "viewer")
+    result = install(CURRENT_IMAGE)
+    assert result.returncode == 0, result.stdout + result.stderr
+    # The query would fail if the user had to change the password.
+    connect(user, password=passwords[user]).execute("SELECT 1")
 
 
 def test_shall_delete_the_data_of_the_previous_major_version_after_the_start(

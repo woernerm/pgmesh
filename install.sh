@@ -234,8 +234,17 @@ CONNECT
 USERS
   Add the developer john_doe with a random password, which the command prints. For
   a role that only reads the prod environment, replace developer with viewer:
-    openssl rand -hex 16 | tee /dev/stderr | sed p | podman exec -i pgmesh-postgresql \\
-        psql -c 'CREATE ROLE john_doe LOGIN IN ROLE developer' -c '\password john_doe'
+    openssl rand -hex 16 | tee /dev/stderr |
+        sed "s/.*/CREATE ROLE john_doe LOGIN IN ROLE developer PASSWORD '&';/" |
+        podman exec -i pgmesh-postgresql psql
+
+  Before john_doe can run queries, john_doe must connect and replace this password with
+  one of at least 8 characters:
+    SET ROLE NONE;
+    ALTER ROLE john_doe PASSWORD 'new password';
+
+  After 10 wrong passwords, a user is locked. Restart pgmesh (see SERVICE) to unlock
+  all users.
 
   Remove john_doe:
     podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
@@ -314,21 +323,21 @@ if [ "$has_developer" = f ] && { : </dev/tty; } 2>/dev/null; then
         developer=${developer:-$USER}
     done
     while true; do
-        read -rsp "    Password: " password </dev/tty
+        read -rsp "    Password (at least 8 characters): " password </dev/tty
         echo
         read -rsp "    Repeat the password: " repeated </dev/tty
         echo
-        [ -z "$password" ] || [ "$password" != "$repeated" ] || break
-        echo "    The passwords are empty or differ."
+        [ ${#password} -lt 8 ] || [ "$password" != "$repeated" ] || break
+        echo "    The passwords are too short or differ."
     done
-    # psql's `\password` hashes the password before it sends it. So the password appears
-    # neither in the server log nor in the query statistics. It asks for it twice, and
-    # without a terminal, it writes its questions to stderr, which only errors shall
-    # reach.
-    printf '%s\n%s\n' "$password" "$password" |
-        podman exec -i pgmesh-postgresql psql --quiet \
-            --command="CREATE ROLE $developer LOGIN IN ROLE developer" \
-            --command="\\password $developer" 2>&1 >/dev/null | sed '/^Enter /d' >&2
+    # Other users of the host can see the arguments of a command, but not its standard
+    # input. Developers who choose their password here need not change it again.
+    quote=\'
+    podman exec -i pgmesh-postgresql psql --quiet --set=ON_ERROR_STOP=1 <<EOF
+CREATE ROLE $developer LOGIN IN ROLE developer
+    PASSWORD '${password//$quote/$quote$quote}';
+ALTER ROLE $developer RESET credcheck_internal.force_change_password;
+EOF
 fi
 
 # Every upgrade would otherwise leave the previous image on the disk.

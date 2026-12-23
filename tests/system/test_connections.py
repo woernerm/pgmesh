@@ -68,16 +68,16 @@ def test_psql_password_command_shall_not_change_the_password_of_sqlmesh(
 
 
 def test_removed_developer_shall_not_log_in_as_sqlmesh(pod, connect, passwords):
-    pod.psql("CREATE ROLE jean_dupont LOGIN IN ROLE developer PASSWORD 'initial'")
+    pod.psql("CREATE ROLE jean_dupont LOGIN IN ROLE developer PASSWORD 'initial-password'")
     try:
-        connect("jean_dupont", password="initial").execute(
-            "ALTER ROLE sqlmesh PASSWORD 'stolen'"
+        connect("jean_dupont", password="initial-password").execute(
+            "ALTER ROLE sqlmesh PASSWORD 'stolen-password'"
         )
         assert pod.psql("DROP ROLE jean_dupont").returncode == 0
         # The login of the engine proves that `sqlmesh` has the stolen password.
-        assert pod.engine_can_log_in("stolen")
+        assert pod.engine_can_log_in("stolen-password")
         with pytest.raises(psycopg.OperationalError, match='rejects .* user "sqlmesh"'):
-            connect("sqlmesh", password="stolen")
+            connect("sqlmesh", password="stolen-password")
     finally:
         pod.psql(f"ALTER ROLE sqlmesh PASSWORD '{passwords['sqlmesh']}'")
 

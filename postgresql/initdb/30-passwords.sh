@@ -5,4 +5,6 @@
 set -euo pipefail
 
 # `\password` asks for the password twice.
-sed p /run/secrets/sqlmesh_password | psql --quiet --command='\password sqlmesh'
+sed p /run/secrets/sqlmesh_password | psql --quiet \
+    --command='SET credcheck.encrypted_password_allowed = on' \
+    --command='\password sqlmesh'

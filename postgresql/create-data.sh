@@ -33,10 +33,14 @@ echo "include '/usr/local/share/pgmesh/postgresql.conf'" \
 if [ -s "$old_data/PG_VERSION" ]; then
     # pg_upgrade puts its sockets and files into the current folder. Only
     # `entrypoint.sh` provides the server certificate, so the servers run without TLS.
+    # pg_upgrade creates all roles again with their hashed passwords. Users keep their
+    # passwords.
     cd /tmp
     pg_upgrade --old-bindir="$old_bin" --old-datadir="$old_data" \
         --new-bindir="/usr/lib/postgresql/$PG_MAJOR/bin" \
         --new-datadir="$new_dir/${PGDATA##*/}" \
-        --old-options="-c ssl=off" --new-options="-c ssl=off"
+        --old-options="-c ssl=off" \
+        --new-options="-c ssl=off -c credcheck.encrypted_password_allowed=on \
+            -c credcheck.password_change_first_login=off"
 fi
 mv --no-target-directory "$new_dir" "$version_dir"

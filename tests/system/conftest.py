@@ -191,12 +191,18 @@ def _create_certificate(folder: Path, name: str, *extensions: str) -> tuple[Path
 
 
 def _create_member(pod: Pod, passwords: dict[str, str], role: str, group: str) -> str:
-    """Create `role` in `group`, as `pgmesh-help.txt` describes. Return the role."""
-    passwords[role] = secrets.token_hex(16)
+    """Create `role` in `group` and replace its initial password. Return the role."""
+    initial_password, passwords[role] = secrets.token_hex(16), secrets.token_hex(16)
+    login = ("env", f"PGPASSWORD={initial_password}", "psql", "--host=localhost")
     for result in (
-        pod.psql(f"CREATE ROLE {role} LOGIN IN ROLE {group}"),
+        pod.psql(
+            f"CREATE ROLE {role} LOGIN IN ROLE {group} PASSWORD '{initial_password}'"
+        ),
         pod.exec(
-            "psql", rf"--command=\password {role}", stdin=f"{passwords[role]}\n" * 2
+            *login,
+            f"--username={role}",
+            "--command=SET ROLE NONE",
+            f"--command=ALTER ROLE {role} PASSWORD '{passwords[role]}'",
         ),
     ):
         assert result.returncode == 0, result.stderr
