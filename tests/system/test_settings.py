@@ -30,7 +30,7 @@ def test_database_shall_sort_text_with_the_builtin_locale(pod):
 
 def test_shall_preload_the_extensions(pod):
     result = pod.psql("SHOW shared_preload_libraries")
-    expected = "pg_stat_statements, auto_explain, pg_cron"
+    expected = "pg_stat_statements, auto_explain, pg_cron, credcheck"
     assert result.stdout.strip() == expected
 
 

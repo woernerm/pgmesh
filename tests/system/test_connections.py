@@ -52,6 +52,21 @@ def test_shall_log_in_sqlmesh_with_the_password_of_its_secret(pod, passwords):
     assert pod.engine_can_log_in(passwords["sqlmesh"])
 
 
+def test_psql_password_command_shall_not_change_the_password_of_sqlmesh(
+    pod, developer, passwords
+):
+    login = ("env", f"PGPASSWORD={passwords[developer]}", "psql", "--host=localhost")
+    try:
+        result = pod.exec(
+            *login, f"--username={developer}", r"--command=\password", stdin="new\n" * 2
+        )
+        # The question for the password proves that the developer was logged in.
+        assert 'Enter new password for user "sqlmesh"' in result.stderr
+        assert pod.engine_can_log_in(passwords["sqlmesh"])
+    finally:
+        pod.psql(f"ALTER ROLE sqlmesh PASSWORD '{passwords['sqlmesh']}'")
+
+
 def test_removed_developer_shall_not_log_in_as_sqlmesh(pod, connect, passwords):
     pod.psql("CREATE ROLE jean_dupont LOGIN IN ROLE developer PASSWORD 'initial'")
     try:

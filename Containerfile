@@ -14,6 +14,7 @@ ENV PGDATA=/var/lib/postgresql/${PG_MAJOR}/docker
 # `pgmesh-create-data` upgrades data of the previous major version with its programs.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends "postgresql-${PG_MAJOR}-cron" python3-psycopg \
+        "postgresql-${PG_MAJOR}-credcheck" "postgresql-$((PG_MAJOR - 1))-credcheck" \
         "postgresql-$((PG_MAJOR - 1))" "postgresql-$((PG_MAJOR - 1))-cron" \
     && rm -rf /var/lib/apt/lists/*
 
