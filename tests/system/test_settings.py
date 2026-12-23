@@ -4,12 +4,19 @@ import re
 import secrets
 import subprocess
 import time
+from collections.abc import Iterator
 
+import psycopg
 import pytest
 
-from tests.system.pod import CONTAINER, DATA_DIR, ENGINE
+from tests.system.pod import CONTAINER, DATA_DIR, ENGINE, Pod
 
 LOG_TIMEOUT_S = 10
+# The engine opens this session when it starts. `sqlmesh run` opens short ones later.
+ENGINE_SESSION = (
+    "SELECT pid FROM pg_stat_activity WHERE usename = 'sqlmesh'"
+    " ORDER BY backend_start LIMIT 1"
+)
 
 
 def _logs(container: str = CONTAINER) -> str:
@@ -18,6 +25,22 @@ def _logs(container: str = CONTAINER) -> str:
         ["podman", "logs", container], check=False, capture_output=True, text=True
     )
     return logs.stdout + logs.stderr
+
+
+@pytest.fixture
+def short_session_timeout(pod: Pod) -> Iterator[None]:
+    """Shorten the session timeout from 12 hours to 2 seconds during a test."""
+
+    def change_job(schedule: str, old_timeout: str, new_timeout: str) -> None:
+        pod.psql(
+            f"SELECT cron.alter_job(jobid, '{schedule}',"
+            f" replace(command, '{old_timeout}', '{new_timeout}'))"
+            " FROM cron.job WHERE jobname = 'pgmesh_session_timeout'"
+        )
+
+    change_job("1 seconds", "12 hours", "2 seconds")
+    yield
+    change_job("*/10 * * * *", "2 seconds", "12 hours")
 
 
 def test_database_shall_sort_text_with_the_builtin_locale(pod):
@@ -62,6 +85,17 @@ def test_pg_cron_shall_run_scheduled_jobs(pod):
     )
     while pod.psql("SELECT count(*) FROM cron_runs").stdout.strip() == "0":
         time.sleep(0.5)
+
+
+def test_shall_end_all_sessions_except_that_of_the_engine_after_12_hours(
+    pod, connect, developer, viewer, short_session_timeout
+):
+    while not (engine_session := pod.psql(ENGINE_SESSION).stdout):
+        time.sleep(0.5)
+    for user in (developer, viewer):
+        with pytest.raises(psycopg.errors.AdminShutdown):
+            connect(user).execute("SELECT pg_sleep(30)")
+    assert pod.psql(ENGINE_SESSION).stdout == engine_session
 
 
 def test_shall_keep_password_statements_out_of_the_query_statistics(pod, developer):
