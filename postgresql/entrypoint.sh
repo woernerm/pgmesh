@@ -44,4 +44,7 @@ done
 pg_ctl --wait --mode=fast stop
 # After a successful start, the data of the previous major version is obsolete.
 rm -rf "/var/lib/postgresql/$((PG_MAJOR - 1))"
-exec postgres -c "cron.database_name=$PGDATABASE"
+# credcheck is loaded only now, so that its rules do not apply to `pg_upgrade` and to the
+# init scripts. Both set hashed passwords, and `sqlmesh` must keep its initial password.
+exec postgres -c "cron.database_name=$PGDATABASE" \
+    -c "shared_preload_libraries=$(postgres -C shared_preload_libraries), credcheck"
