@@ -44,13 +44,16 @@ def short_session_timeout(pod: Pod) -> Iterator[None]:
 
 
 @pytest.fixture
-def short_idle_timeout(pod: Pod) -> Iterator[None]:
-    """Shorten the idle timeout to 1 second during a test."""
-    # Otherwise, the test would also pass if pgmesh set no idle timeout.
-    assert pod.psql("SHOW idle_session_timeout").stdout.strip() != "0"
-    pod.psql("ALTER SYSTEM SET idle_session_timeout = '1s'; SELECT pg_reload_conf()")
+def short_idle_timeouts(pod: Pod) -> Iterator[None]:
+    """Shorten the idle timeouts to 1 second during a test."""
+    settings = ("idle_session_timeout", "idle_in_transaction_session_timeout")
+    for setting in settings:
+        # Otherwise, the tests would also pass if pgmesh set no idle timeout.
+        assert pod.psql(f"SHOW {setting}").stdout.strip() != "0", setting
+        pod.psql(f"ALTER SYSTEM SET {setting} = '1s'; SELECT pg_reload_conf()")
     yield
-    pod.psql("ALTER SYSTEM RESET idle_session_timeout; SELECT pg_reload_conf()")
+    for setting in settings:
+        pod.psql(f"ALTER SYSTEM RESET {setting}; SELECT pg_reload_conf()")
 
 
 def test_database_shall_sort_text_with_the_builtin_locale(pod):
@@ -109,12 +112,24 @@ def test_shall_end_all_sessions_except_that_of_the_engine_after_12_hours(
 
 
 def test_shall_disconnect_inactive_users(
-    connect, developer, viewer, short_idle_timeout
+    connect, developer, viewer, short_idle_timeouts
 ):
     sessions = [connect(user) for user in (developer, viewer)]
     time.sleep(2)
     for session in sessions:
         with pytest.raises(psycopg.errors.IdleSessionTimeout):
+            session.execute("SELECT")
+
+
+def test_shall_disconnect_inactive_users_with_an_open_transaction(
+    connect, developer, viewer, short_idle_timeouts
+):
+    sessions = [connect(user) for user in (developer, viewer)]
+    for session in sessions:
+        session.execute("BEGIN")
+    time.sleep(2)
+    for session in sessions:
+        with pytest.raises(psycopg.errors.IdleInTransactionSessionTimeout):
             session.execute("SELECT")
 
 

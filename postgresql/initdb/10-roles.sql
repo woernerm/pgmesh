@@ -15,6 +15,10 @@ ALTER ROLE postgres SET search_path = public;
 ALTER ROLE sqlmesh LOGIN;
 GRANT CREATE ON DATABASE :"database" TO sqlmesh;
 GRANT pg_read_all_stats TO sqlmesh;
+-- The engine stays connected between its runs.
+ALTER ROLE sqlmesh SET idle_session_timeout = 0;
+-- SQLMesh may keep a transaction open while a Python model runs.
+ALTER ROLE sqlmesh SET idle_in_transaction_session_timeout = 0;
 
 -- Reading also needs `USAGE` on the schema, which `pgmesh_grant_viewer` grants.
 ALTER ROLE viewer NOLOGIN;
