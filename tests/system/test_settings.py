@@ -43,6 +43,16 @@ def short_session_timeout(pod: Pod) -> Iterator[None]:
     change_job("*/10 * * * *", "2 seconds", "12 hours")
 
 
+@pytest.fixture
+def short_idle_timeout(pod: Pod) -> Iterator[None]:
+    """Shorten the idle timeout to 1 second during a test."""
+    # Otherwise, the test would also pass if pgmesh set no idle timeout.
+    assert pod.psql("SHOW idle_session_timeout").stdout.strip() != "0"
+    pod.psql("ALTER SYSTEM SET idle_session_timeout = '1s'; SELECT pg_reload_conf()")
+    yield
+    pod.psql("ALTER SYSTEM RESET idle_session_timeout; SELECT pg_reload_conf()")
+
+
 def test_database_shall_sort_text_with_the_builtin_locale(pod):
     result = pod.psql(
         "SELECT datlocprovider, datlocale FROM pg_database"
@@ -96,6 +106,16 @@ def test_shall_end_all_sessions_except_that_of_the_engine_after_12_hours(
         with pytest.raises(psycopg.errors.AdminShutdown):
             connect(user).execute("SELECT pg_sleep(30)")
     assert pod.psql(ENGINE_SESSION).stdout == engine_session
+
+
+def test_shall_disconnect_inactive_users(
+    connect, developer, viewer, short_idle_timeout
+):
+    sessions = [connect(user) for user in (developer, viewer)]
+    time.sleep(2)
+    for session in sessions:
+        with pytest.raises(psycopg.errors.IdleSessionTimeout):
+            session.execute("SELECT")
 
 
 def test_shall_keep_password_statements_out_of_the_query_statistics(pod, developer):
