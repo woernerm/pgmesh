@@ -4,6 +4,7 @@ dev = [
     "psycopg[binary]",
     "pytest",
     "pytest-timeout",
+    "shellcheck-py",
 ]
 
 [tool.pytest.ini_options]

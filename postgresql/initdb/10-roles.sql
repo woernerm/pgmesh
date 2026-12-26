@@ -11,10 +11,12 @@ WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = role) \gexec
 -- Avoid that developers create a fake `postgres` schema.
 ALTER ROLE postgres SET search_path = public;
 
--- `pg_read_all_stats` lets developers tuning queries see the queries of all roles.
 ALTER ROLE sqlmesh LOGIN;
 GRANT CREATE ON DATABASE :"database" TO sqlmesh;
-GRANT pg_read_all_stats TO sqlmesh;
+-- pgmesh 0.2.0 and older granted this role. With it, developers can read the new
+-- password of another user in `pg_stat_activity`.
+SELECT 'REVOKE pg_read_all_stats FROM sqlmesh'
+WHERE pg_has_role('sqlmesh', 'pg_read_all_stats', 'MEMBER') \gexec
 -- The engine stays connected between its runs.
 ALTER ROLE sqlmesh SET idle_session_timeout = 0;
 -- SQLMesh may keep a transaction open while a Python model runs.

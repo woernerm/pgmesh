@@ -20,14 +20,14 @@ def test_developer_shall_work_as_sqlmesh_after_login(connect, developer):
     assert cursor.fetchone() == (developer, "sqlmesh")
 
 
-def test_developer_shall_see_the_queries_of_all_roles(pod, connect, developer):
-    pod.psql("SELECT 1 AS seen_by_developers")
+def test_developer_shall_not_see_the_queries_of_another_user(
+    connect, developer, viewer
+):
+    # A new password would be visible in the same way.
+    connect(viewer).execute("SELECT 1")
     cursor = connect(developer).cursor()
-    # Without `pg_read_all_stats`, other roles' queries show `<insufficient privilege>`.
-    cursor.execute(
-        "SELECT query FROM pg_stat_statements WHERE query LIKE 'SELECT % seen_by_developers'"
-    )
-    assert cursor.fetchall() == [("SELECT $1 AS seen_by_developers",)]
+    cursor.execute(f"SELECT query FROM pg_stat_activity WHERE usename = '{viewer}'")
+    assert set(cursor.fetchall()) == {("<insufficient privilege>",)}
 
 
 def test_viewer_shall_read_new_schemas_of_the_prod_environment(

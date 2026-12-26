@@ -88,7 +88,7 @@ ONLINE_MODEL_FILES = ("models/duckdb_version.sql", "models/https_status.py")
 INTERNET_CHECK = (
     "python3",
     "-c",
-    "import urllib.request; urllib.request.urlopen('https://pypi.org/simple/')",
+    "import urllib.request; urllib.request.urlopen('https://pypi.org/simple/colorama/')",
 )
 
 

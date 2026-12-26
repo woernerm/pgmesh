@@ -247,7 +247,9 @@ USERS
   all users.
 
   Remove john_doe:
-    podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
+    podman exec pgmesh-postgresql psql -c \\
+        'REASSIGN OWNED BY john_doe TO sqlmesh; DROP OWNED BY john_doe; DROP ROLE john_doe'
+    podman exec pgmesh-postgresql rm -f /var/lib/postgresql/client_certs/john_doe.crt
   Then restart pgmesh (see SERVICE) to close the open connections of john_doe.
 
   You can also require a client certificate from john_doe, in addition to the password.

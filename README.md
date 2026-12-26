@@ -71,7 +71,9 @@ ALTER ROLE john_doe PASSWORD 'new password';
 Remove the developer and restart pgmesh to close open connections:
 
 ```sh
-podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
+podman exec pgmesh-postgresql psql -c \
+    'REASSIGN OWNED BY john_doe TO sqlmesh; DROP OWNED BY john_doe; DROP ROLE john_doe'
+podman exec pgmesh-postgresql rm -f /var/lib/postgresql/client_certs/john_doe.crt
 systemctl --user restart pgmesh-pod
 ```
 

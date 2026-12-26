@@ -23,6 +23,11 @@ def test_shall_refuse_tcp_connections_without_tls(connect):
         connect("sqlmesh", sslmode="disable")
 
 
+def test_shall_refuse_tls_1_2(connect, developer):
+    with pytest.raises(psycopg.OperationalError, match="protocol version"):
+        connect(developer, ssl_max_protocol_version="TLSv1.2")
+
+
 def test_shall_refuse_postgres_over_tcp(connect):
     with pytest.raises(psycopg.OperationalError, match='rejects .* user "postgres"'):
         connect("postgres")

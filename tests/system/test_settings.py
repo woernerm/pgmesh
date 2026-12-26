@@ -66,7 +66,7 @@ def test_database_shall_sort_text_with_the_builtin_locale(pod):
 
 def test_shall_preload_the_extensions(pod):
     result = pod.psql("SHOW shared_preload_libraries")
-    expected = "pg_stat_statements, auto_explain, pg_cron, credcheck"
+    expected = "pg_stat_statements, auto_explain, pg_cron, credcheck, pgaudit"
     assert result.stdout.strip() == expected
 
 
@@ -155,6 +155,15 @@ def test_shall_log_successful_logins(connect, developer):
     deadline_s = time.monotonic() + LOG_TIMEOUT_S
     while not re.search(login, _logs(), flags=re.MULTILINE):
         assert time.monotonic() < deadline_s, "The log does not contain the login."
+        time.sleep(0.5)
+
+
+def test_shall_log_which_developer_changed_a_schema(connect, developer):
+    connect(developer).execute("CREATE SCHEMA audited")
+    change = rf"^\[\d+\] {developer}@.*AUDIT: .*CREATE SCHEMA audited"
+    deadline_s = time.monotonic() + LOG_TIMEOUT_S
+    while not re.search(change, _logs(), flags=re.MULTILINE):
+        assert time.monotonic() < deadline_s, "The log does not contain the change."
         time.sleep(0.5)
 
 

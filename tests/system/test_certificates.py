@@ -196,6 +196,24 @@ def test_shall_refuse_an_unregistered_certificate(
         connect(user, **_create(tmp_path / "unregistered", user))
 
 
+def test_readme_shall_remove_a_developer_with_schema_and_certificate(
+    pod, connect, user, client_certificate, passwords
+):
+    connection = connect(user, **client_certificate)
+    connection.execute("SET ROLE NONE")
+    connection.execute("CREATE SCHEMA own_schema")
+    section = (ROOT / "README.md").read_text().split("### Remove Developer")[1]
+    commands = re.search(r"```sh\n(.+?)systemctl", section, re.DOTALL)[1]
+    _run(["bash", "-ec"], commands.replace("john_doe", user))
+    pod.stop()
+    pod.start()
+    _create_member(pod, passwords, user, "developer")
+    pod.psql(f"GRANT requires_certificate TO {user}")
+    # No certificate is left, unless a test registered one for another role.
+    with pytest.raises(psycopg.OperationalError, match="root certificate|unknown ca"):
+        connect(user, **client_certificate)
+
+
 def test_shall_refuse_the_certificate_of_another_role(
     pod, connect, user, client_certificate, tmp_path
 ):

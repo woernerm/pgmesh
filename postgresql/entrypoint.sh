@@ -15,6 +15,11 @@ sed -n '/-----BEGIN .*PRIVATE KEY-----/,/-----END .*PRIVATE KEY-----/p' \
 
 pgmesh-create-data
 
+# Stop trusting the client certificates that an administrator deleted. PostgreSQL does
+# not start with an empty all.pem.
+certs=/var/lib/postgresql/client_certs
+cat $certs/*.crt 2>/dev/null >$certs/all.pem || rm -f $certs/postgresql.conf
+
 # Listen on the Unix socket only, so that no client connects during the init scripts.
 pg_ctl --wait \
     --options="-c listen_addresses='' -c cron.database_name='$PGDATABASE'" start
@@ -46,5 +51,6 @@ pg_ctl --wait --mode=fast stop
 rm -rf "/var/lib/postgresql/$((PG_MAJOR - 1))"
 # credcheck is loaded only now, so that its rules do not apply to `pg_upgrade` and to the
 # init scripts. Both set hashed passwords, and `sqlmesh` must keep its initial password.
+# pgaudit would log the init scripts on every start.
 exec postgres -c "cron.database_name=$PGDATABASE" \
-    -c "shared_preload_libraries=$(postgres -C shared_preload_libraries), credcheck"
+    -c "shared_preload_libraries=$(postgres -C shared_preload_libraries), credcheck, pgaudit"
