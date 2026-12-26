@@ -7,7 +7,8 @@
 
 <p align="center">
     <a href="#introduction">Introduction</a> •
-    <a href="#installation">Installation</a>
+    <a href="#installation">Installation</a> •
+    <a href="#manage-developers">Manage Developers</a>
 </p>
 
 ## Introduction
@@ -41,3 +42,76 @@ You can copy and apply the project to pgmesh like this:
 podman cp ./. pgmesh-engine:/models
 podman exec pgmesh-engine touch /models/.reload
 ```
+
+## Manage Developers
+
+Developers log in with a password. For more security, you can also require a client
+certificate, which is a file on the developer's computer. By default, nobody needs one.
+Replace `john_doe` in all commands with the name of the developer.
+
+### Add New Developer
+
+Create the developer with a random password, which the command prints:
+
+```sh
+openssl rand -hex 16 | tee /dev/stderr |
+    sed "s/.*/CREATE ROLE john_doe LOGIN IN ROLE developer PASSWORD '&';/" |
+    podman exec -i pgmesh-postgresql psql
+```
+
+Tell the developer the password. The developer must replace it after the first login:
+
+```sql
+SET ROLE NONE;
+ALTER ROLE john_doe PASSWORD 'new password';
+```
+
+### Remove Developer
+
+Remove the developer and restart pgmesh to close open connections:
+
+```sh
+podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
+systemctl --user restart pgmesh-pod
+```
+
+### Require Client Certificate from a Role
+
+1. The developer [creates a certificate](#create-client-certificate) and sends you the
+   file `postgresql.crt`, e.g. by email.
+2. Register the certificate. Until then, logins of the developer may fail:
+   ```sh
+   podman exec -i pgmesh-postgresql pgmesh-add-certificate john_doe <postgresql.crt
+   ```
+3. Require the certificate at every login:
+   ```sh
+   podman exec pgmesh-postgresql psql -c 'GRANT requires_certificate TO john_doe'
+   ```
+
+To require certificates from all developers, register the certificate of each developer
+and use `developer` instead of `john_doe` in step 3. To require no certificate anymore,
+use `REVOKE requires_certificate FROM john_doe`.
+
+### Create Client Certificate
+
+The developer runs these commands on Linux:
+
+```sh
+mkdir -p ~/.postgresql && cd ~/.postgresql
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \
+    -subj /CN=john_doe -addext basicConstraints=CA:FALSE \
+    -keyout postgresql.key -out postgresql.crt
+```
+
+On Windows, the developer runs these commands in Git Bash, which is part of
+[Git for Windows](https://gitforwindows.org/):
+
+```sh
+mkdir -p "$APPDATA/postgresql" && cd "$APPDATA/postgresql"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \
+    -subj //CN=john_doe -addext basicConstraints=CA:FALSE \
+    -keyout postgresql.key -out postgresql.crt
+```
+
+SQLMesh, psycopg and psql find the certificate in this folder automatically. The file
+`postgresql.key` is secret and must stay on the developer's computer.

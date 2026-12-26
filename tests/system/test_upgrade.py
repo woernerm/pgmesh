@@ -12,9 +12,16 @@ import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import psycopg
 import pytest
 
-from tests.system.conftest import BUILD_TIMEOUT_S, IMAGE, ROOT, _create_member
+from tests.system.conftest import (
+    BUILD_TIMEOUT_S,
+    IMAGE,
+    ROOT,
+    _create_certificate,
+    _create_member,
+)
 from tests.system.pod import CONTAINER, DATA_DIR, DROP_INS_DIR, ENGINE, VOLUMES, Pod
 
 # A repository of their own keeps the tests from removing other images of pgmesh.
@@ -167,6 +174,21 @@ def test_users_shall_keep_their_passwords_after_the_upgrade(
     assert result.returncode == 0, result.stdout + result.stderr
     # The query would fail if the user had to change the password.
     connect(user, password=passwords[user]).execute("SELECT 1")
+
+
+def test_users_shall_keep_their_certificates_after_the_upgrade(
+    pod, previous_installation, install, connect, tmp_path
+):
+    passwords = {}
+    user = _create_member(pod, passwords, "jos_bleau", "viewer")
+    certificate, key = _create_certificate(tmp_path, user, "basicConstraints=CA:FALSE")
+    pod.exec("pgmesh-add-certificate", user, stdin=certificate.read_text())
+    pod.psql(f"GRANT requires_certificate TO {user}")
+    result = install(CURRENT_IMAGE)
+    assert result.returncode == 0, result.stdout + result.stderr
+    with pytest.raises(psycopg.OperationalError, match="valid client certificate"):
+        connect(user, password=passwords[user])
+    connect(user, password=passwords[user], sslcert=certificate, sslkey=key)
 
 
 def test_shall_delete_the_data_of_the_previous_major_version_after_the_start(

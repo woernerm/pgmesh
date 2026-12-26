@@ -250,6 +250,29 @@ USERS
     podman exec pgmesh-postgresql psql -c 'DROP ROLE john_doe'
   Then restart pgmesh (see SERVICE) to close the open connections of john_doe.
 
+  You can also require a client certificate from john_doe, in addition to the password.
+  john_doe creates it and sends you the file postgresql.crt. The file postgresql.key is
+  secret and must stay on the computer of john_doe.
+
+  Create the certificate on Linux:
+    mkdir -p ~/.postgresql && cd ~/.postgresql
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \\
+        -subj /CN=john_doe -addext basicConstraints=CA:FALSE \\
+        -keyout postgresql.key -out postgresql.crt
+
+  Create the certificate on Windows, in Git Bash:
+    mkdir -p "\$APPDATA/postgresql" && cd "\$APPDATA/postgresql"
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -days 3650 \\
+        -subj //CN=john_doe -addext basicConstraints=CA:FALSE \\
+        -keyout postgresql.key -out postgresql.crt
+
+  Register the certificate, then require it. Until it is registered, logins may fail:
+    podman exec -i pgmesh-postgresql pgmesh-add-certificate john_doe <postgresql.crt
+    podman exec pgmesh-postgresql psql -c 'GRANT requires_certificate TO john_doe'
+
+  Require no certificate anymore:
+    podman exec pgmesh-postgresql psql -c 'REVOKE requires_certificate FROM john_doe'
+
   Log in as superuser:
     podman exec -it pgmesh-postgresql psql
 

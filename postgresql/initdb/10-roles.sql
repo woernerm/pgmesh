@@ -5,7 +5,7 @@
 \getenv database PGDATABASE
 
 SELECT format('CREATE ROLE %I', role)
-FROM unnest(ARRAY['sqlmesh', 'viewer', 'developer']) AS role
+FROM unnest(ARRAY['sqlmesh', 'viewer', 'developer', 'requires_certificate']) AS role
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = role) \gexec
 
 -- Avoid that developers create a fake `postgres` schema.

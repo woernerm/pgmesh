@@ -25,6 +25,7 @@ COPY defaults.env /usr/local/share/pgmesh/
 COPY quadlets/ /usr/local/share/pgmesh/quadlets/
 COPY postgresql/entrypoint.sh /usr/local/bin/
 COPY --chmod=755 postgresql/create-data.sh /usr/local/bin/pgmesh-create-data
+COPY --chmod=755 postgresql/add-certificate.sh /usr/local/bin/pgmesh-add-certificate
 COPY --chmod=755 engine/engine.py /usr/local/bin/pgmesh-engine
 # Both folders belong to `postgres`, the user that runs both containers:
 # - /run/pgmesh holds the private key of the domain certificate.
